@@ -1,0 +1,1025 @@
+---
+variant: flatcar
+version: 1.0.0
+storage:
+  directories:
+    - { path: /home/compass/.config,              user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/.config/systemd,      user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/.config/systemd/user, user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # Path to manually enable compass's systemd units - these are links back to the unit file
+    - { path: /home/compass/.config/systemd/user/default.target.wants, user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/.config/systemd/user/sockets.target.wants, user: {name: compass}, group: {name: compass}, mode: 0755 }
+
+    # Must be declared explicitly, otherwise Ignition creates it as root:root
+    # when creating the children below.
+    - { path: /home/compass/.config/containers, user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # Path for compass's podman quadlets
+    - { path: /home/compass/.config/containers/systemd, user: {name: compass}, group: {name: compass}, mode: 0755 }
+
+    # Config folder
+    - { path: /home/compass/config,               user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # Pangolin part
+    - { path: /home/compass/config/pangolin,            user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/config/pangolin/config,     user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/config/pangolin/config/db,  user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # Traefik part
+    - { path: /home/compass/config/pangolin/config/letsencrypt,   user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/config/pangolin/config/traefik,       user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/config/pangolin/config/traefik/logs,  user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # Crowdsec part
+    - { path: /home/compass/config/crowdsec,         user: {name: compass}, group: {name: compass}, mode: 0700 }
+    - { path: /home/compass/config/crowdsec/parsers, user: {name: compass}, group: {name: compass}, mode: 0700 }
+    # MaxMind GeoLite2 databases: written by pangolin-geoip-update, read by pangolin
+    - { path: /home/compass/config/pangolin/config/geoip, user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/.local,                       user: {name: compass}, group: {name: compass}, mode: 0755 }
+    - { path: /home/compass/.local/bin,                   user: {name: compass}, group: {name: compass}, mode: 0755 }
+
+  files:
+    - path: /etc/hostname
+      contents:
+        inline: {{ inventory_hostname }}
+      mode: 0644
+      user:
+        name: root
+      group:
+        name: root
+    - path: /etc/hosts
+      append:
+        - inline: |
+            127.0.0.1 {{ inventory_hostname }}.dmz.{{ home_domain }} {{ inventory_hostname }}
+            ::1 {{ inventory_hostname }}.dmz.{{ home_domain }} {{ inventory_hostname }}
+      mode: 0644
+      user:
+        name: root
+      group:
+        name: root
+    # Rootless podman sub-ids: the range must NOT overlap real host UIDs/GIDs
+    # (core=500, users from 1000) or the user namespace setup fails.
+    - path: /etc/subuid
+      append:
+        - inline: |
+            compass:100000:65536
+    - path: /etc/subgid
+      append:
+        - inline: |
+            compass:100000:65536
+    - path: /etc/sysctl.d/50-rootless-ports.conf
+      mode: 0644
+      contents:
+        inline: |
+          # rootless Traefik/Gerbil can bind 80/443
+          net.ipv4.ip_unprivileged_port_start = 80
+          net.ipv4.tcp_syncookies = 1
+          net.ipv4.conf.all.rp_filter = 2
+          net.ipv4.conf.default.rp_filter = 1
+          net.ipv4.conf.all.accept_redirects = 0
+          net.ipv4.conf.all.send_redirects = 0
+          net.ipv4.conf.all.log_martians = 1
+          kernel.kptr_restrict = 2
+          kernel.dmesg_restrict = 1
+          kernel.unprivileged_bpf_disabled = 1
+          fs.protected_hardlinks = 1
+          fs.protected_symlinks = 1
+    - path: /etc/ssh/sshd_config.d/10-hardening.conf
+      mode: 0600
+      contents:
+        inline: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin no
+          AllowUsers {{ admin_username }}
+          MaxAuthTries 3
+          LoginGraceTime 20
+          MaxStartups 5:30:20
+    # Lingering: start compass's user manager (and its quadlets) at boot,
+    # without anyone logging in. Same as `loginctl enable-linger compass`.
+    - path: /var/lib/systemd/linger/compass
+      mode: 0644
+    # Install podman
+    - path: /etc/flatcar/enabled-sysext.conf
+      contents:
+        inline: |
+          podman
+      mode: 0644
+      user:
+        name: root
+      group:
+        name: root
+    - path: /etc/systemd/network/5-enp0.network
+      contents:
+        inline: |
+          [Match]
+          Name=enp0*
+
+          [Network]
+          Address={{ compass.public_ip }}/64
+          Address={{ dmz_ipv6_network }}100/128
+          Address={{ dmz_ipv4_network }}100/24
+          DNS={{ dmz_ipv6_network }}53
+          DNS={{ dmz_ipv4_network }}53
+          Domains=dmz.{{ home_domain }} {{ home_domain }}
+          DHCP=no
+          IPv6AcceptRA=yes
+          NTP={{ dmz_ipv6_network }}1 {{ dmz_ipv4_network }}1
+          VLAN=monitoring
+
+          [Route]
+          Gateway={{ dmz_ipv6_network }}1
+          Destination=::/0
+
+          [Route]
+          Gateway={{ dmz_ipv4_network }}1
+          Destination=0.0.0.0/0
+    - path: /etc/systemd/network/70-monitoring.netdev
+      contents:
+        inline: |
+          [NetDev]
+          Name=monitoring
+          Kind=vlan
+
+          [VLAN]
+          Id=70
+    - path: /etc/systemd/network/70-monitoring.network
+      contents:
+        inline: |
+          [Match]
+          Name=monitoring
+
+          [Network]
+          Address={{ monitoring_ipv6_network }}100/128
+          DNS={{ monitoring_ipv6_network }}53
+          Domains=monitoring.{{ home_domain }}
+          DHCP=ipv6
+          IPv6AcceptRA=yes
+
+          [DHCPv6]
+          UseAddress=no
+          UseNTP=yes
+
+          [Route]
+          Gateway={{ monitoring_ipv6_network }}1
+          Destination={{ monitoring_ipv6_network }}/64
+    - path: /etc/systemd/network/wg0.key
+      mode: 0640
+      user:
+        name: root
+      group:
+        name: systemd-network
+      contents:
+        inline: |
+          {{ compass.wireguard.private_key }}
+    - path: /etc/systemd/network/100-wg0.netdev
+      mode: 0640
+      user:
+        name: root
+      group:
+        name: systemd-network
+      contents:
+        inline: |
+          [NetDev]
+          Name=wg0
+          Kind=wireguard
+
+          [WireGuard]
+          PrivateKeyFile=/etc/systemd/network/wg0.key
+          ListenPort=51851
+
+          [WireGuardPeer]
+          PublicKey={{ compass.wireguard.peers.bubule_public_key }}
+          AllowedIPs={{ compass.wireguard.address_subnet }}3/128
+          PresharedKey={{ compass.wireguard.pre_shared_key }}
+
+          [WireGuardPeer]
+          PublicKey={{ compass.wireguard.peers.monolith_public_key }}
+          AllowedIPs={{ compass.wireguard.address_subnet }}4/128
+          PresharedKey={{ compass.wireguard.pre_shared_key }}
+    - path: /etc/systemd/network/100-wg0.network
+      mode: 0644
+      contents:
+        inline: |
+          [Match]
+          Name=wg0
+
+          [Network]
+          Address={{ compass.wireguard.address_subnet }}1/112
+    # Firewall rules
+    - path: /etc/nftables/hardening.nft
+      mode: 0644
+      contents:
+        inline: |
+          destroy table inet hardening
+          table inet hardening {
+            set ssh_v6 { type ipv6_addr; flags dynamic,timeout; timeout 1m; size 65535; }
+
+            chain input {
+              type filter hook input priority 0; policy drop;
+
+              ct state established,related accept
+              ct state invalid drop
+              iifname "lo" accept
+
+              ip  protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+              ip  protocol icmp icmp type echo-request limit rate 10/second accept
+
+              icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem,
+                            nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert,
+                            mld-listener-query, mld-listener-report, mld-listener-done, mld2-listener-report } accept
+              icmpv6 type echo-request limit rate 10/second accept
+
+              iifname "monitoring" udp dport 546 accept
+
+              tcp dport 22 iifname != "wg0" drop
+              tcp dport 22 ip version 4 drop
+              tcp dport 22 ct state new ip6 saddr != {{ compass.wireguard.address_subnet }}/112 drop
+              tcp dport 22 ct state new update @ssh_v6 { ip6 saddr limit rate over 5/minute } drop
+              tcp dport 22 accept
+
+              tcp dport { 80, 443 } accept
+              udp dport { 443, 51820, 21820 } accept
+              udp dport 51851 accept
+
+              tcp dport { 9100, 9882 } iifname "monitoring" ip6 daddr {{ monitoring_ipv6_network }}100 ip6 saddr {{ monitoring_ipv6_network }}/64 accept
+              tcp dport { 9100, 9882 } ip6 daddr {{ monitoring_ipv6_network }}100 ip6 saddr {{ k8s00_ipv6_network }}/64 accept
+              tcp dport { 9100, 9882 } drop
+            }
+          }
+    - path: /home/compass/.config/containers/policy.json
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      # containers-policy.json(5): reject everything except the three repos.
+      # containers-storage is allowed so podman can commit locally built
+      # images (e.g. the rootless pod "pause" image on podman 5).
+      contents:
+        inline: |
+          {
+              "default": [{"type": "reject"}],
+              "transports": {
+                  "docker": {
+                      "ghcr.io/fosrl/pangolin": [{"type": "insecureAcceptAnything"}],
+                      "ghcr.io/fosrl/gerbil": [{"type": "insecureAcceptAnything"}],
+                      "ghcr.io/traefik/traefik": [{"type": "insecureAcceptAnything"}],
+                      "docker.io/crowdsecurity/crowdsec": [{"type": "insecureAcceptAnything"}],
+                      "quay.io/navidys/prometheus-podman-exporter": [{"type": "insecureAcceptAnything"}],
+                      "quay.io/prometheus/node-exporter":  [{"type": "insecureAcceptAnything"}]
+                  },
+                  "containers-storage": {
+                      "": [{"type": "insecureAcceptAnything"}]
+                  }
+              }
+          }
+    # Pangolin part
+    - path: /home/compass/.config/containers/systemd/pangolin.network
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Network]
+          NetworkName=pangolin
+          IPv6=true
+    - path: /home/compass/.config/containers/systemd/pangolin.container
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          # Pangolin opens the GeoLite2 .mmdb at startup and exits if it is missing,
+          # so let the boot-time download finish first (ordering only: a mirror
+          # outage must not keep pangolin down once a DB is on disk).
+          After=pangolin-geoip-update.service
+
+          [Container]
+          ContainerName=pangolin
+          Image=ghcr.io/fosrl/pangolin:ee-latest
+
+          Pod=pangolin.pod
+
+          HealthCmd=["curl","-f","http://localhost:3001/api/v1/"]
+          HealthInterval=10s
+          HealthTimeout=10s
+          HealthRetries=15
+          HealthStartPeriod=30s
+          HealthOnFailure=restart
+          Notify=healthy
+
+          AutoUpdate=registry
+
+          Volume=/home/compass/config/pangolin/config:/app/config
+          Volume=/home/compass/config/pangolin/config/letsencrypt:/app/config/letsencrypt:ro
+
+          [Service]
+          Restart=always
+          # First start pulls the image + waits for healthy; default 90s is too short
+          TimeoutStartSec=900
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/containers/systemd/gerbil.container
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          After=pangolin.service
+          Requires=pangolin.service
+
+          [Container]
+          ContainerName=gerbil
+          Image=ghcr.io/fosrl/gerbil:latest
+          AddCapability=NET_ADMIN
+          AddCapability=SYS_MODULE
+
+          Pod=pangolin.pod
+
+          AutoUpdate=registry
+
+          AddCapability=NET_ADMIN SYS_MODULE
+          Exec=--reachableAt=http://localhost:3004 \
+                --generateAndSaveKeyTo=/var/config/key \
+                --remoteConfig=http://localhost:3001/api/v1/
+
+          Volume=/home/compass/config/pangolin/config:/var/config
+
+          [Service]
+          Restart=always
+          TimeoutStartSec=900
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/containers/systemd/traefik.container
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          After=pangolin.service gerbil.service
+          Requires=pangolin.service gerbil.service
+          Wants=crowdsec.service
+          After=crowdsec.service
+
+          [Container]
+          ContainerName=traefik
+          Image=ghcr.io/traefik/traefik:latest
+
+          Pod=pangolin.pod
+
+          AutoUpdate=registry
+
+          Environment=CLOUDFLARE_DNS_API_TOKEN={{ compass.cloudflare_token }}
+          Exec='--configFile=/etc/traefik/traefik_config.yml'
+
+          Volume=/home/compass/config/pangolin/config/letsencrypt:/letsencrypt
+          Volume=/home/compass/config/pangolin/config/traefik:/etc/traefik:ro
+          Volume=/home/compass/config/pangolin/config/traefik/logs:/var/log/traefik
+
+          [Service]
+          Restart=always
+          TimeoutStartSec=900
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/containers/systemd/pangolin.pod
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Pangolin Pod
+          Wants=network-online.target
+          After=network-online.target
+
+          [Pod]
+          PodName=pangolin
+
+          Network=pangolin.network
+
+          PublishPort=[{{ compass.public_ip }}]:51820:51820/udp
+          PublishPort={{ dmz_ipv4_network }}100:51820:51820/udp
+          PublishPort=[{{ compass.public_ip }}]:21820:21820/udp
+          PublishPort={{ dmz_ipv4_network }}100:21820:21820/udp
+          PublishPort=[{{ compass.public_ip }}]:443:443
+          PublishPort={{ dmz_ipv4_network }}100:443:443
+          PublishPort=[{{ compass.public_ip }}]:443:443/udp
+          PublishPort={{ dmz_ipv4_network }}100:443:443/udp
+          PublishPort=[{{ compass.public_ip }}]:80:80
+          PublishPort={{ dmz_ipv4_network }}100:80:80
+
+          [Service]
+          Restart=always
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/config/pangolin/config/traefik/traefik_config.yml
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          api:
+            insecure: true
+            dashboard: true
+
+          providers:
+            http:
+              endpoint: "http://localhost:3001/api/v1/traefik-config"
+              pollInterval: "5s"
+            file:
+              filename: "/etc/traefik/dynamic_config.yml"
+
+          experimental:
+            plugins:
+              badger:
+                moduleName: "github.com/fosrl/badger"
+                version: "v1.8.0" # Check github.com/fosrl/badger for the latest release.
+              crowdsec:
+                moduleName: "github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin"
+                version: "v1.8.4"
+
+          log:
+            level: "INFO"
+            format: "common"
+            maxSize: 100
+            maxBackups: 3
+            maxAge: 3
+            compress: true
+
+          accessLog:
+            filePath: /var/log/traefik/access.log
+            format: json
+            bufferingSize: 100
+
+          certificatesResolvers:
+            letsencrypt:
+              acme:
+                dnsChallenge:
+                  provider: "cloudflare"
+                email: admin@{{ domain }}
+                storage: "/letsencrypt/acme.json"
+                caServer: "https://acme-v02.api.letsencrypt.org/directory"
+            letsencrypt-http:
+              acme:
+                httpChallenge:
+                  entryPoint: web
+                email: admin@{{ domain }}
+                storage: "/letsencrypt/acme.json"
+                caServer: "https://acme-v02.api.letsencrypt.org/directory"
+
+          entryPoints:
+            web:
+              address: ":80"
+            websecure:
+              address: ":443"
+              transport:
+                respondingTimeouts:
+                  readTimeout: "30m"
+              http3:
+                advertisedPort: 443
+              http:
+                tls:
+                  certResolver: "letsencrypt"
+                encodedCharacters:
+                  allowEncodedSlash: true
+                  allowEncodedQuestionMark: true
+                middlewares:
+                  - crowdsec@file
+
+          serversTransport:
+            insecureSkipVerify: true
+
+          ping:
+            entryPoint: "web"
+    - path: /home/compass/config/pangolin/config/traefik/dynamic_config.yml
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          http:
+            middlewares:
+              badger:
+                plugin:
+                  badger:
+                    disableForwardAuth: true
+              redirect-to-https:
+                redirectScheme:
+                  scheme: https
+              crowdsec:
+                plugin:
+                  crowdsec:
+                    enabled: true
+                    logLevel: INFO
+                    crowdsecMode: live
+                    crowdsecLapiScheme: http
+                    crowdsecLapiHost: crowdsec:8080
+                    crowdsecLapiKey: {{ compass.crowdsec.traefik_key }}
+
+            routers:
+              main-app-router-redirect:
+                rule: "Host(`dash.{{ domain }}`)"
+                service: next-service
+                entryPoints:
+                  - web
+                middlewares:
+                  - redirect-to-https
+                  - badger
+
+              next-router:
+                rule: "Host(`dash.{{ domain }}`) && !PathPrefix(`/api/v1`)"
+                service: next-service
+                entryPoints:
+                  - websecure
+                middlewares:
+                  - badger
+                tls:
+                  certResolver: letsencrypt
+                  domains:
+                    - main: "{{ domain }}"
+                      sans:
+                        - "*.{{ domain }}"
+
+              api-router:
+                rule: "Host(`dash.{{ domain }}`) && PathPrefix(`/api/v1`)"
+                service: api-service
+                entryPoints:
+                  - websecure
+                middlewares:
+                  - badger
+                tls:
+                  certResolver: letsencrypt
+                  domains:
+                    - main: "{{ domain }}"
+                      sans:
+                        - "*.{{ domain }}"
+
+              ws-router:
+                rule: "Host(`dash.{{ domain }}`)"
+                service: api-service
+                entryPoints:
+                  - websecure
+                middlewares:
+                  - badger
+                tls:
+                  certResolver: letsencrypt
+                  domains:
+                    - main: "{{ domain }}"
+                      sans:
+                        - "*.{{ domain }}"
+
+            services:
+              next-service:
+                loadBalancer:
+                  servers:
+                    - url: "http://localhost:3002"
+
+              api-service:
+                loadBalancer:
+                  servers:
+                    - url: "http://localhost:3000"
+
+          tcp:
+            serversTransports:
+              pp-transport-v1:
+                proxyProtocol:
+                  version: 1
+              pp-transport-v2:
+                proxyProtocol:
+                  version: 2
+
+          # immich phone app do not support post-quatum for now
+          # tls:
+          #   options:
+          #     default:
+          #       minVersion: VersionTLS13
+          #       curvePreferences:
+          #         - X25519MLKEM768
+          #         - SecP256r1MLKEM768
+          #         - SecP384r1MLKEM1024
+    - path: /home/compass/config/pangolin/config/config.yml
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          gerbil:
+              start_port: 51820
+              base_endpoint: "dash.{{ domain }}"
+
+          app:
+              dashboard_url: "https://dash.{{ domain }}"
+              log_level: "info"
+              telemetry:
+                  anonymous_usage: false
+
+          domains:
+              main:
+                  base_domain: "{{ domain }}"
+                  prefer_wildcard_cert: true
+                  cert_resolver: "letsencrypt"
+
+          server:
+              secret: "{{ compass.pangolin.secret }}"
+              cors:
+                  origins: ["https://dash.{{ domain }}"]
+                  methods: ["GET", "POST", "PUT", "DELETE", "PATCH"]
+                  allowed_headers: ["X-CSRF-Token", "Content-Type"]
+                  credentials: false
+              # Geo-blocking / geolocation: databases kept up to date by pangolin-geoip-update
+              maxmind_db_path: "./config/geoip/GeoLite2-Country.mmdb"
+              maxmind_asn_path: "./config/geoip/GeoLite2-ASN.mmdb"
+
+          flags:
+              require_email_verification: false
+              # require_email_verification: true
+              disable_signup_without_invite: true
+              disable_user_create_org: true
+              allow_raw_resources: true
+              disable_enterprise_features: true
+
+          # If you want Pangolin to send email, add this block to config/config.yml and set
+          # flags.require_email_verification to true:
+          #email:
+          #    smtp_host: "smtp.{{ domain }}"
+          #    smtp_port: 587
+          #    smtp_user: "smtp-user"
+          #    smtp_pass: "smtp-password"
+          #    no_reply: "noreply@{{ domain }}"
+    # GeoLite2 databases for Pangolin geo-blocking (Country + ASN), no MaxMind
+    # account needed. Runs at boot (before pangolin) and from the timer below.
+    - path: /home/compass/.local/bin/pangolin-geoip-update
+      mode: 0755
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          #!/usr/bin/bash
+          # Refresh the GeoLite2 Country + ASN databases used by Pangolin geo-blocking.
+          # Source: the no-account mirror Pangolin's installer uses (GitSquared/node-geolite2-redist),
+          # fetched from raw.githubusercontent.com directly: unlike github.com it has IPv6.
+          # A database is only replaced (atomic rename) when it changed, so
+          # pangolin-geoip-reload.path restarts pangolin only on real updates.
+          set -euo pipefail
+
+          dest="$HOME/config/pangolin/config/geoip"
+          base="https://raw.githubusercontent.com/GitSquared/node-geolite2-redist/master/redist"
+          fetch() { curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 "$@"; }
+
+          # Same filesystem as $dest, so the final mv is an atomic rename
+          tmp=$(mktemp -d "$dest/.update.XXXXXX")
+          trap 'rm -rf "$tmp"' EXIT
+
+          for db in GeoLite2-Country GeoLite2-ASN; do
+              # Published sha384 of the .mmdb: skip the download when ours already matches
+              want=$(fetch "$base/$db.mmdb.sha384" | cut -c1-96)
+              if [[ -f "$dest/$db.mmdb" ]] && [[ "$(sha384sum < "$dest/$db.mmdb" | cut -c1-96)" == "$want" ]]; then
+                  echo "$db: up to date"
+                  continue
+              fi
+              fetch -o "$tmp/$db.tar.gz" "$base/$db.tar.gz"
+              echo "$(fetch "$base/$db.tar.gz.sha256" | cut -c1-64)  $tmp/$db.tar.gz" | sha256sum -c --quiet
+              tar -xzf "$tmp/$db.tar.gz" -C "$tmp" --strip-components=1 --wildcards "*/$db.mmdb"
+              echo "$want  $tmp/$db.mmdb" | sha384sum -c --quiet
+              chmod 0644 "$tmp/$db.mmdb"
+              mv -f "$tmp/$db.mmdb" "$dest/$db.mmdb"
+              echo "$db: updated"
+          done
+    - path: /home/compass/.config/systemd/user/pangolin-geoip-update.service
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Download/refresh GeoLite2 databases for Pangolin geo-blocking
+          # Same network-online wait the podman quadlets use (from the podman sysext)
+          Wants=podman-user-wait-network-online.service
+          After=podman-user-wait-network-online.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=%h/.local/bin/pangolin-geoip-update
+          TimeoutStartSec=600
+
+          [Install]
+          WantedBy=default.target
+    # Refresh twice a week (MaxMind publishes on Tuesdays and Fridays, the mirror follows)
+    - path: /home/compass/.config/systemd/user/pangolin-geoip-update.timer
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Refresh GeoLite2 databases for Pangolin
+
+          [Timer]
+          OnCalendar=Wed,Sat 04:00
+          RandomizedDelaySec=1h
+
+          [Install]
+          WantedBy=default.target
+    # Pangolin only reads the .mmdb at startup: restart it when a refresh actually
+    # replaced a database.
+    - path: /home/compass/.config/systemd/user/pangolin-geoip-reload.path
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Watch GeoLite2 databases used by Pangolin
+          # Start watching after the boot-time download, so first boot doesn't
+          # restart a pangolin that is still starting. Default dependencies would
+          # order this before paths.target < basic.target < any service: a cycle.
+          DefaultDependencies=no
+          After=pangolin-geoip-update.service
+          Conflicts=shutdown.target
+          Before=shutdown.target
+
+          [Path]
+          PathChanged=%h/config/geoip/GeoLite2-Country.mmdb
+          PathChanged=%h/config/geoip/GeoLite2-ASN.mmdb
+          Unit=pangolin-geoip-reload.service
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/systemd/user/pangolin-geoip-reload.service
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Restart Pangolin to load updated GeoLite2 databases
+
+          [Service]
+          Type=oneshot
+          # Let the update finish both databases so one refresh = one restart
+          ExecStart=/usr/bin/sleep 60
+          # --no-block: don't make this unit wait on pangolin's healthy-start
+          ExecStart=/usr/bin/systemctl --user --no-block try-restart pangolin.service
+    # Crowdsec part
+    - path: /home/compass/.config/containers/systemd/crowdsec-db.volume
+      mode: 0644
+      user: {name: compass}
+      group: {name: compass}
+      contents: { inline: "[Volume]\n" }
+    - path: /home/compass/.config/containers/systemd/crowdsec-cfg.volume
+      mode: 0644
+      user: {name: compass}
+      group: {name: compass}
+      contents: { inline: "[Volume]\n" }
+    - path: /home/compass/.config/containers/systemd/crowdsec.container
+      mode: 0644
+      user: {name: compass}
+      group: {name: compass}
+      contents:
+        inline: |
+          [Unit]
+          Description=Crowdsec engine + LAPI
+
+          [Container]
+          ContainerName=crowdsec
+          Image=docker.io/crowdsecurity/crowdsec:latest
+          EnvironmentFile=/home/compass/config/crowdsec/crowdsec.env
+          Volume=/home/compass/config/crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro,z
+          Volume=/home/compass/config/crowdsec/parsers/my-whitelist.yaml:/etc/crowdsec/parsers/s02-enrich/my-whitelist.yaml:ro,z
+          Volume=/home/compass/config/pangolin/config/traefik/logs:/var/log/traefik:ro,z
+          Volume=crowdsec-db.volume:/var/lib/crowdsec/data
+          Volume=crowdsec-cfg.volume:/etc/crowdsec
+
+          Network=pangolin.network
+
+          AutoUpdate=registry
+
+          HealthCmd=cscli lapi status
+          HealthInterval=30s
+          HealthTimeout=10s
+          HealthRetries=3
+          HealthStartPeriod=60s
+          HealthOnFailure=restart
+
+          [Service]
+          Restart=always
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/config/crowdsec/acquis.yaml
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          filenames:
+            - /var/log/traefik/access.log
+          labels:
+            type: traefik
+    - path: /home/compass/config/crowdsec/parsers/my-whitelist.yaml
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          name: local/my-whitelist
+          description: "never ban these"
+          whitelist:
+            reason: "admin / LAN"
+            cidr:
+              - "{{ compass.wireguard.address_subnet }}/112"
+    - path: /home/compass/config/crowdsec/crowdsec.env
+      mode: 0600
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          COLLECTIONS=crowdsecurity/traefik crowdsecurity/base-http-scenarios crowdsecurity/http-cve crowdsecurity/whitelist-good-actors
+          BOUNCER_KEY_traefik={{ compass.crowdsec.traefik_key }}
+          TZ=UTC
+    # Metrics per-container
+    - path: /home/compass/.config/containers/systemd/podman-exporter.container
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Prometheus Podman exporter (rootless)
+          Requires=podman.socket
+          After=podman.socket
+
+          [Container]
+          ContainerName=podman-exporter
+          Image=quay.io/navidys/prometheus-podman-exporter:latest
+          Environment=CONTAINER_HOST=unix:///run/podman/podman.sock
+          Volume=%t/podman/podman.sock:/run/podman/podman.sock:rw
+          SecurityLabelDisable=true
+          UserNS=keep-id:uid=65534
+          PublishPort=[{{ monitoring_ipv6_network }}100]:9882:9882
+          Exec=--collector.enable-all
+
+          AutoUpdate=registry
+
+          [Service]
+          Restart=always
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/containers/systemd/node-exporter.container
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Prometheus node_exporter (rootless)
+
+          [Container]
+          ContainerName=node-exporter
+          Image=quay.io/prometheus/node-exporter:latest
+          Network=host
+          PodmanArgs=--pid=host
+          Volume=/:/host:ro,rslave
+          Exec='--path.rootfs=/host --web.listen-address=[{{ monitoring_ipv6_network }}100]:9100'
+
+          AutoUpdate=registry
+
+          [Service]
+          Restart=always
+
+          [Install]
+          WantedBy=default.target
+
+  links:
+    # Enable compass's plain (non-quadlet) user units
+    - path: /home/compass/.config/systemd/user/default.target.wants/pangolin-geoip-update.service
+      target: /home/compass/.config/systemd/user/pangolin-geoip-update.service
+      user:
+        name: compass
+      group:
+        name: compass
+    - path: /home/compass/.config/systemd/user/default.target.wants/pangolin-geoip-update.timer
+      target: /home/compass/.config/systemd/user/pangolin-geoip-update.timer
+      user:
+        name: compass
+      group:
+        name: compass
+    - path: /home/compass/.config/systemd/user/default.target.wants/pangolin-geoip-reload.path
+      target: /home/compass/.config/systemd/user/pangolin-geoip-reload.path
+      user:
+        name: compass
+      group:
+        name: compass
+    - path: /etc/localtime
+      target: ../usr/share/zoneinfo/{{ timezone }}
+    # Enable the rootless Podman API socket
+    - path: /home/compass/.config/systemd/user/sockets.target.wants/podman.socket
+      target: /usr/lib/systemd/user/podman.socket
+      user:
+        name: compass
+      group:
+        name: compass
+    # Remove Docker
+    - path: /etc/extensions/docker-flatcar.raw
+      target: /dev/null
+      overwrite: true
+    - path: /etc/extensions/containerd-flatcar.raw
+      target: /dev/null
+      overwrite: true
+
+
+systemd:
+  units:
+    - name: nft-hardening.service
+      enabled: true
+      contents: |
+        [Unit]
+        Description=Host nftables hardening
+        Before=network-pre.target
+        Wants=network-pre.target
+
+        [Service]
+        Type=oneshot
+        RemainAfterExit=yes
+        ExecStart=/usr/sbin/nft -f /etc/nftables/hardening.nft
+
+        [Install]
+        WantedBy=multi-user.target
+    - name: systemd-user-sessions.service
+      dropins:
+        - name: user-after-network.conf
+          contents: |
+            [Unit]
+            After=network-online.target
+    - name: sshd.socket
+      dropins:
+        - name: 10-wireguard-only.conf
+          contents: |
+            [Socket]
+            ListenStream=
+            ListenStream=[{{ compass.wireguard.address_subnet }}1]:22
+            FreeBind=true
+
+
+passwd:
+  users:
+    - name: core
+      shell: /sbin/nologin
+    - name: {{ admin_username }}
+      ssh_authorized_keys:
+        - {{ admin_ssh_pub_key }}
+      primary_group: {{ admin_username }}
+      groups:
+        - sudo
+        - wheel
+      shell: /usr/bin/bash
+      password_hash: "{{ admin_password | password_hash('sha512') }}"
+    - name: compass
+      primary_group: compass
+      groups:
+        - systemd-journal
+      shell: /usr/bin/bash
+  groups:
+    - name: {{ admin_username }}
+    - name: compass

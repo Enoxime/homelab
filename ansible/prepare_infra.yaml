@@ -3,6 +3,7 @@
 - name: Prepare flatcar ignition files
   hosts:
     - bootstrap
+    - compass
   gather_facts: true
   connection: local
   tags:

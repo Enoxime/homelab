@@ -7,3 +7,12 @@ metadata:
 spec:
   interval: 1440m
   url: https://enoxime.github.io/homelab-charts
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: pangolin
+  namespace: flux-system
+spec:
+  interval: 1440m
+  url: https://charts.fossorial.io

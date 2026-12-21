@@ -1,13 +1,15 @@
-local:
-  hosts:
-    localhost:
-      ansible_connection: local
+all:
+  children:
+    local:
+      hosts:
+        localhost:
+          ansible_connection: local
 
-
-home:
-  hosts:
-    bootstrap:
-
+    home:
+      hosts:
+        bootstrap:
+        compass:
+      vars:
+        ansible_host: "{{ inventory_hostname }}.mgmt.{{ home_domain }}"
   vars:
     ansible_user: ansible
-    ansible_host: "{{ inventory_hostname }}.mgmt.{{ home_domain }}"
