@@ -1,0 +1,94 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: newt
+  namespace: immich
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: newt
+      # version: latest
+      sourceRef:
+        kind: HelmRepository
+        name: pangolin
+        namespace: flux-system
+      interval: 1m
+  values:
+    global:
+      metrics:
+        enabled: true
+        service:
+          enabled: true
+        serviceMonitor:
+          enabled: true
+        prometheusRule:
+          enabled: true
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: newt
+            matchExpressions:
+              - key: newt.instance
+                operator: In
+                values:
+                  - main-tunnel
+                  - backup-tunnel
+    newtInstances:
+      - name: main-tunnel
+        enabled: true
+        auth:
+          existingSecretName: newt-main-tunnel-auth
+          createSecret: false
+        # metrics:
+        #   enabled: true
+        #   serviceMonitor:
+        #     enabled: true
+      - name: backup-tunnel
+        enabled: true
+        auth:
+          existingSecretName: newt-backup-tunnel-auth
+          createSecret: false
+        # metrics:
+        #   enabled: true
+        #   serviceMonitor:
+        #     enabled: true
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              version: v1
+              kind: Deployment
+              name: newt-newt-main-tunnel
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: newt-newt-main-tunnel
+              spec:
+                template:
+                  spec:
+                    hostAliases:
+                      - hostnames:
+                          - dash.${mainDomain}
+                        ip: ${pangolinIpv6}
+          - target:
+              version: v1
+              kind: Deployment
+              name: newt-newt-backup-tunnel
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: newt-newt-backup-tunnel
+              spec:
+                template:
+                  spec:
+                    hostAliases:
+                      - hostnames:
+                          - dash.${mainDomain}
+                        ip: ${pangolinIpv6}

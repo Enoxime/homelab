@@ -1,0 +1,4 @@
+---
+flatcar:
+  name: "{{ inventory_hostname }}"
+  file_path: "{{ playbook_dir }}/../flatcar"

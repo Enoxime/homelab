@@ -69,7 +69,7 @@ cd flatcar
 ip a
 
 # Start the nginx server
-sudo podman run \
+podman run \
   --interactive \
   --tty \
   --rm \
