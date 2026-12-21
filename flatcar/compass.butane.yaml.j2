@@ -647,8 +647,8 @@ storage:
                   allowed_headers: ["X-CSRF-Token", "Content-Type"]
                   credentials: false
               # Geo-blocking / geolocation: databases kept up to date by pangolin-geoip-update
-              maxmind_db_path: "./config/geoip/GeoLite2-Country.mmdb"
-              maxmind_asn_path: "./config/geoip/GeoLite2-ASN.mmdb"
+              maxmind_db_path: "config/geoip/GeoLite2-Country.mmdb"
+              maxmind_asn_path: "config/geoip/GeoLite2-ASN.mmdb"
 
           flags:
               require_email_verification: false
@@ -767,8 +767,8 @@ storage:
           Before=shutdown.target
 
           [Path]
-          PathChanged=%h/config/geoip/GeoLite2-Country.mmdb
-          PathChanged=%h/config/geoip/GeoLite2-ASN.mmdb
+          PathChanged=%h/config/pangolin/config/geoip/GeoLite2-Country.mmdb
+          PathChanged=%h/config/pangolin/config/geoip/GeoLite2-ASN.mmdb
           Unit=pangolin-geoip-reload.service
 
           [Install]
@@ -921,7 +921,8 @@ storage:
           Network=host
           PodmanArgs=--pid=host
           Volume=/:/host:ro,rslave
-          Exec='--path.rootfs=/host --web.listen-address=[{{ monitoring_ipv6_network }}100]:9100'
+          Exec=--path.rootfs=/host \
+              --web.listen-address=[{{ monitoring_ipv6_network }}100]:9100'
 
           AutoUpdate=registry
 
