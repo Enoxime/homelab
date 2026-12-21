@@ -922,7 +922,7 @@ storage:
           PodmanArgs=--pid=host
           Volume=/:/host:ro,rslave
           Exec=--path.rootfs=/host \
-              --web.listen-address=[{{ monitoring_ipv6_network }}100]:9100'
+              --web.listen-address=[{{ monitoring_ipv6_network }}100]:9100
 
           AutoUpdate=registry
 
