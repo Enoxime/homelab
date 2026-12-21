@@ -25,6 +25,19 @@ spec:
           enabled: true
         prometheusRule:
           enabled: true
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: newt
+            matchExpressions:
+              - key: newt.instance
+                operator: In
+                values:
+                  - main-tunnel
+                  - backup-tunnel
     newtInstances:
       - name: main-tunnel
         enabled: true
