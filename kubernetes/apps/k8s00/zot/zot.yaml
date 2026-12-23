@@ -36,8 +36,8 @@ spec:
           "http": {
             "address": "[::]",
             "port": 5000,
-            "readTimeout": "60s",
-            "writeTimeout": "60s"
+            "readTimeout": "30m",
+            "writeTimeout": "30m"
           },
           "log": {
             "level": "debug"
