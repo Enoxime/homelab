@@ -70,7 +70,7 @@ spec:
     persistence: true
     pvc:
       create: true
-      storage: 8Gi
+      storage: 50Gi
       storageClassName: rook-ceph-retain
     podSecurityContext:
       fsGroup: 1000
