@@ -6,4 +6,4 @@ metadata:
   namespace: zot
 spec:
   interval: 1440m
-  url: http://zotregistry.dev/helm-charts
+  url: https://zotregistry.dev/helm-charts
