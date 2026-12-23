@@ -1,0 +1,103 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: zot
+  namespace: zot
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: zot
+      version: ">= 0.2.2 < 0.3"
+      sourceRef:
+        kind: HelmRepository
+        name: project-zot
+      interval: 1m
+  values:
+    replicaCount: 1
+    service:
+      type: ClusterIP
+    httproute:
+      enabled: true
+      parentRefs:
+        - name: homelab-k8s00-wildcard
+          namespace: gateway
+      hostnames:
+        - zot.service.${k8s00Domain}
+    mountConfig: true
+    configFiles:
+      config.json: |-
+        {
+          "storage": {
+            "rootDirectory": "/var/lib/registry",
+            "gc": true
+          },
+          "http": {
+            "address": "[::]",
+            "port": 5000,
+            "readTimeout": "60s",
+            "writeTimeout": "60s"
+          },
+          "log": {
+            "level": "debug"
+          },
+          "extensions": {
+            "metrics": {
+              "enable": true
+            },
+            "search": {
+              "enable": true,
+              "cve": {
+                "updateInterval": "2h"
+              }
+            },
+            "scrub": {
+              "enable": true,
+              "interval": "24h"
+            },
+            "lint": {
+              "enable": false
+            },
+            "trust": {
+              "enable": false
+            },
+            "ui": {
+              "enable": true
+            }
+          }
+        }
+    persistence: true
+    pvc:
+      create: true
+      storage: 8Gi
+      storageClassName: rook-ceph-retain
+    podSecurityContext:
+      fsGroup: 1000
+    securityContext:
+      runAsNonRoot: true
+      readOnlyRootFilesystem: false
+      capabilities:
+        drop:
+        - ALL
+      runAsUser: 1000
+      allowPrivilegeEscalation: false
+      seccompProfile:
+        type: RuntimeDefault
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: zot
+            app.kubernetes.io/instance: zot-zot
+    metrics:
+      enabled: true
+      serviceMonitor:
+        enabled: true
+        basicAuth: null
