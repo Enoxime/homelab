@@ -1,0 +1,9 @@
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: project-zot
+  namespace: zot
+spec:
+  interval: 1440m
+  url: http://zotregistry.dev/helm-charts
