@@ -33,6 +33,8 @@ storage:
     - { path: /home/compass/config/pangolin/config/geoip, user: {name: compass}, group: {name: compass}, mode: 0755 }
     - { path: /home/compass/.local,                       user: {name: compass}, group: {name: compass}, mode: 0755 }
     - { path: /home/compass/.local/bin,                   user: {name: compass}, group: {name: compass}, mode: 0755 }
+    # backup
+    - { path: /home/compass/.config/backup,               user: {name: compass}, group: {name: compass}, mode: 0700 }
 
   files:
     - path: /etc/hostname
@@ -202,6 +204,49 @@ storage:
 
           [Network]
           Address={{ compass.wireguard.address_subnet }}1/112
+    # Dedicated WireGuard tunnel for backups (compass -> OPNsense -> k8s00 Garage S3)
+    - path: /etc/systemd/network/wg-backup.key
+      mode: 0640
+      user:
+        name: root
+      group:
+        name: systemd-network
+      contents:
+        inline: |
+          {{ compass.wireguard_backup.private_key }}
+    - path: /etc/systemd/network/110-wg-backup.netdev
+      mode: 0640
+      user:
+        name: root
+      group:
+        name: systemd-network
+      contents:
+        inline: |
+          [NetDev]
+          Name=wg-backup
+          Kind=wireguard
+
+          [WireGuard]
+          PrivateKeyFile=/etc/systemd/network/wg-backup.key
+
+          [WireGuardPeer]
+          PublicKey={{ compass.wireguard_backup.peer_public_key }}
+          PresharedKey={{ compass.wireguard_backup.preshared_key }}
+          Endpoint={{ compass.wireguard_backup.endpoint }}
+          AllowedIPs={{ compass.wireguard_backup.garage_s3_ip }}/128
+          PersistentKeepalive=25
+    - path: /etc/systemd/network/110-wg-backup.network
+      mode: 0644
+      contents:
+        inline: |
+          [Match]
+          Name=wg-backup
+
+          [Network]
+          Address={{ compass.wireguard_backup.address }}/128
+
+          [Route]
+          Destination={{ compass.wireguard_backup.garage_s3_ip }}/128
     # Firewall rules
     - path: /etc/nftables/hardening.nft
       mode: 0644
@@ -262,6 +307,7 @@ storage:
                       "ghcr.io/fosrl/gerbil": [{"type": "insecureAcceptAnything"}],
                       "ghcr.io/traefik/traefik": [{"type": "insecureAcceptAnything"}],
                       "docker.io/crowdsecurity/crowdsec": [{"type": "insecureAcceptAnything"}],
+                      "docker.io/restic/restic": [{"type": "insecureAcceptAnything"}],
                       "quay.io/navidys/prometheus-podman-exporter": [{"type": "insecureAcceptAnything"}],
                       "quay.io/prometheus/node-exporter":  [{"type": "insecureAcceptAnything"}]
                   },
@@ -931,6 +977,113 @@ storage:
 
           [Install]
           WantedBy=default.target
+    # Restic backup of /home/compass/config to Garage S3 (through the dedicated wg-backup tunnel)
+    - path: /home/compass/.config/backup/restic.env
+      mode: 0600
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          RESTIC_REPOSITORY=s3:https://s3.service.k8s00.{{ home_domain }}/{{ compass.backup.s3_bucket }}
+          RESTIC_PASSWORD="{{ compass.backup.restic_password }}"
+          AWS_ACCESS_KEY_ID={{ compass.backup.s3_access_key_id }}
+          AWS_SECRET_ACCESS_KEY={{ compass.backup.s3_secret_access_key }}
+          AWS_DEFAULT_REGION=garage
+          SSL_CERT_FILE=/ca/homelab_root_ca.crt
+    - path: /home/compass/.config/backup/homelab_root_ca.crt
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+{{ bootstrap.docker.ca['root_ca.crt'] | indent(10, first=True) }}
+    - path: /home/compass/.local/bin/compass-backup
+      mode: 0755
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          #!/usr/bin/bash
+          # Backup /home/compass/config to Garage S3 with restic.
+          # Pangolin is stopped during the backup so the SQLite DB is consistent.
+          set -euo pipefail
+
+          STACK_UNITS=(pangolin-pod.service pangolin.service gerbil.service traefik.service)
+
+          start_stack() {
+            echo "Starting Pangolin stack..."
+            systemctl --user start "${STACK_UNITS[@]}"
+          }
+
+          echo "Stopping Pangolin stack for a consistent backup..."
+          systemctl --user stop traefik.service gerbil.service pangolin.service pangolin-pod.service
+          trap start_stack EXIT
+
+          podman run --rm --replace --name compass-backup \
+            --env-file "$HOME/.config/backup/restic.env" \
+            --volume "$HOME/config:/config:ro,z" \
+            --volume "$HOME/.config/backup/homelab_root_ca.crt:/ca/homelab_root_ca.crt:ro,z" \
+            docker.io/restic/restic:latest \
+            -o s3.bucket-lookup=path \
+            backup /config \
+              --exclude /config/pangolin/config/geoip \
+              --exclude /config/pangolin/config/traefik/logs \
+              --host compass \
+              --tag compass --tag config
+
+          start_stack
+          trap - EXIT
+
+          podman run --rm --replace --name compass-backup-prune \
+            --env-file "$HOME/.config/backup/restic.env" \
+            --volume "$HOME/.config/backup/homelab_root_ca.crt:/ca/homelab_root_ca.crt:ro,z" \
+            docker.io/restic/restic:latest \
+            -o s3.bucket-lookup=path \
+            forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+    - path: /home/compass/.config/systemd/user/compass-backup.service
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Backup compass config to Garage S3 (restic)
+          Wants=podman-user-wait-network-online.service
+          After=podman-user-wait-network-online.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=%h/.local/bin/compass-backup
+          TimeoutStartSec=1800
+
+          [Install]
+          WantedBy=default.target
+    - path: /home/compass/.config/systemd/user/compass-backup.timer
+      mode: 0644
+      user:
+        name: compass
+      group:
+        name: compass
+      contents:
+        inline: |
+          [Unit]
+          Description=Daily backup of compass config
+
+          [Timer]
+          OnCalendar=daily
+          RandomizedDelaySec=1h
+          Persistent=true
+
+          [Install]
+          WantedBy=default.target
 
   links:
     # Enable compass's plain (non-quadlet) user units
@@ -948,6 +1101,12 @@ storage:
         name: compass
     - path: /home/compass/.config/systemd/user/default.target.wants/pangolin-geoip-reload.path
       target: /home/compass/.config/systemd/user/pangolin-geoip-reload.path
+      user:
+        name: compass
+      group:
+        name: compass
+    - path: /home/compass/.config/systemd/user/default.target.wants/compass-backup.timer
+      target: /home/compass/.config/systemd/user/compass-backup.timer
       user:
         name: compass
       group:
