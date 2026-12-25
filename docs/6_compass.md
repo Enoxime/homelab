@@ -29,6 +29,9 @@ server configuration is declared in
   Pangolin geo-blocking, then restarts Pangolin only when the databases change.
 - **Monitoring**: rootless `node-exporter` and `podman-exporter` expose metrics
   on the monitoring network.
+- **Backup**: a daily `restic` backup pushes `/home/compass/config` to a Garage
+  S3 bucket through a dedicated WireGuard tunnel (`wg-backup`). Pangolin is
+  stopped briefly during the backup to get a consistent SQLite snapshot.
 
 > [!IMPORTANT]
 > SSH listens only on the WireGuard address (`wg0`). Make sure the WireGuard
@@ -126,3 +129,61 @@ The main endpoints and ports declared in the configuration are:
 
 For the exact configuration, refer to
 [`flatcar/compass.butane.yaml.j2`](../flatcar/compass.butane.yaml.j2).
+
+## Backup
+
+The `compass-backup.timer` runs daily and executes
+`/home/compass/.local/bin/compass-backup` as the `compass` user. The script
+stops the Pangolin pod (so the SQLite DB is consistent), runs `restic backup`
+for `/home/compass/config` (excluding GeoIP DBs and Traefik logs), restarts the
+stack, then prunes old snapshots.
+
+Backups go to Garage S3 over HTTPS through a dedicated WireGuard tunnel
+(`wg-backup`, compass -> OPNsense -> k8s00 Gateway). This keeps the admin `wg0`
+tunnel and the monitoring network separate from backup traffic.
+
+Required Ansible secrets/variables (in the Ansible Vault `ansible/secrets.yaml`
+and the variables file used with `--extra-vars`):
+
+- `compass.backup.s3_bucket`
+- `compass.backup.restic_password`
+- `compass.backup.s3_access_key_id`
+- `compass.backup.s3_secret_access_key`
+- `compass.wireguard_backup.private_key`
+- `compass.wireguard_backup.peer_public_key`
+- `compass.wireguard_backup.preshared_key`
+- `compass.wireguard_backup.endpoint` (OPNsense WG endpoint, e.g. `[<dmz-gw-ip>]:<port>`)
+- `compass.wireguard_backup.address` (compass tunnel address, `/128`)
+- `compass.wireguard_backup.garage_s3_ip` (Gateway LB IPv6, `/128` used in AllowedIPs/route)
+
+One-time setup:
+
+```bash
+# On a trusted machine / admin session: create a dedicated Garage key + bucket
+kubectl exec --stdin --tty -n garage garage-0 -- ./garage key create compass
+kubectl exec --stdin --tty -n garage garage-0 -- ./garage bucket create compass-backup
+kubectl exec --stdin --tty -n garage garage-0 -- ./garage bucket allow \
+  compass-backup --read --write --key compass
+
+# On compass (after first boot / after secrets are in place): initialize the repo once
+source ~/.config/backup/restic.env
+podman run --rm --env-file ~/.config/backup/restic.env \
+  --volume ~/.config/backup/homelab_root_ca.crt:/ca/homelab_root_ca.crt:ro,z \
+  docker.io/restic/restic:latest -o s3.bucket-lookup=path init
+```
+
+Restore drill (test this):
+
+```bash
+source ~/.config/backup/restic.env
+mkdir /tmp/compass-restore
+podman run --rm --env-file ~/.config/backup/restic.env \
+  --volume ~/.config/backup/homelab_root_ca.crt:/ca/homelab_root_ca.crt:ro,z \
+  --volume /tmp/compass-restore:/restore:z \
+  docker.io/restic/restic:latest -o s3.bucket-lookup=path restore latest --target /restore
+```
+
+> [!NOTE]
+> The OPNsense side must allow only `compass.wireguard_backup.address/128` to
+> `compass.wireguard_backup.garage_s3_ip/128` on TCP 443, and route that VIP via
+> the k8s00 interface. Keep the Garage key scoped to the backup bucket only.
