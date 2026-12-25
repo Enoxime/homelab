@@ -987,7 +987,7 @@ storage:
       contents:
         inline: |
           RESTIC_REPOSITORY=s3:https://s3.service.k8s00.{{ home_domain }}/{{ compass.backup.s3_bucket }}
-          RESTIC_PASSWORD="{{ compass.backup.restic_password }}"
+          RESTIC_PASSWORD={{ compass.backup.restic_password }}
           AWS_ACCESS_KEY_ID={{ compass.backup.s3_access_key_id }}
           AWS_SECRET_ACCESS_KEY={{ compass.backup.s3_secret_access_key }}
           AWS_DEFAULT_REGION=garage
