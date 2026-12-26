@@ -37,18 +37,18 @@ metadata:
   name: llama-small-deployment
   namespace: ai
   labels:
-    app: llama
+    app: llama-small
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      app: llama
+      app: llama-small
   template:
     metadata:
       labels:
-        app: llama
+        app: llama-small
     spec:
       securityContext:
         fsGroup: 1000
@@ -152,5 +152,5 @@ spec:
       port: 9931
       targetPort: api
   selector:
-    app: llama
+    app: llama-small
   type: ClusterIP
