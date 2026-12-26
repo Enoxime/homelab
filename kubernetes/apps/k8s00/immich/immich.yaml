@@ -5,11 +5,11 @@ metadata:
   name: immich
   namespace: immich
 spec:
-  interval: 30m
+  interval: 1m
   chart:
     spec:
       chart: immich
-      version: "2.1.0"
+      version: "2.2.0"
       sourceRef:
         kind: HelmRepository
         name: homelab
@@ -88,8 +88,8 @@ spec:
         enabled: true
         name: nvidia
       resources:
-        limits:
-          nvidia.com/gpu: 1
+        claims:
+          - name: gpu
       podSecurityContext:
         fsGroup: ${groupId}
       securityContext:
@@ -105,11 +105,14 @@ spec:
       service:
         type: ClusterIP
         port: 3003
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: small-gpu-2gi
 
-    microservices:
-      resources:
-        limits:
-          nvidia.com/gpu: 8
+    # microservices:
+    #   resources:
+    #     limits:
+    #       nvidia.com/gpu: 8
 
     ipp:
       enabled: true
