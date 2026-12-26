@@ -32,7 +32,6 @@ data:
     top-p = 0.95
     top-k = 20
     min-p = 0
-    device = CUDA0
     gpu-layers = all        ; nver spill layers to CPU
     fit = off               ; fail loudly instead of silently shrinking
     load-on-startup = true
@@ -41,13 +40,11 @@ data:
     ;hf = ggml-org/gemma-4-E4B-it-GGUF:Q4_0
     hf = ggml-org/gemma-4-E4B-it-GGUF:Q8_0
     ctx-size = 16384
-    device = CUDA1
     load-on-startup = true
 
     [embed]
     hf = ggml-org/embeddinggemma-2-GGUF:q8_0
     embeddings = true
-    device = CUDA1
     load-on-startup = true
 ---
 apiVersion: apps/v1

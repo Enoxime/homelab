@@ -68,7 +68,7 @@ spec:
   interval: 1440m
   chart:
     spec:
-      chart: nvidia-dra-driver-gpu
+      chart: dra-driver-nvidia-gpu
       version: ">= 0.5.1 < 1"
       sourceRef:
         kind: HelmRepository
