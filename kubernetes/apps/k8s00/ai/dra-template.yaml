@@ -32,4 +32,4 @@ spec:
                   expression: "device.attributes['gpu.nvidia.com'].uuid == 'GPU-bab7e689-e4d1-061d-bd9b-9b3784326653'"
             capacity:
               requests:
-                memory: 2Gi
+                memory: 8Gi
