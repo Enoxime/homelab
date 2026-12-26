@@ -37,22 +37,24 @@ spec:
       service:
         internalTrafficPolicy: Cluster
     devicePlugin:
-      enabled: true
-      config:
-        name: device-plugin-config
-        create: true
-        default: default
-        data:
-          default: |-
-            version: v1
-            flags:
-              migStrategy: "none"
-              failOnInitError: true
-            sharing:
-              timeSlicing:
-                resources:
-                  - name: nvidia.com/gpu
-                    replicas: 4
+      enabled: false
+      # config:
+      #   name: device-plugin-config
+      #   create: true
+      #   default: default
+      #   data:
+      #     default: |-
+      #       version: v1
+      #       flags:
+      #         migStrategy: "none"
+      #         failOnInitError: true
+      #       sharing:
+      #         timeSlicing:
+      #           renameByDefault: true
+      #           failRequestsGreaterThanOne: true
+      #           resources:
+      #             - name: nvidia.com/gpu
+      #               replicas: 4
     nfd:
       enabled: true
 ---

@@ -1,0 +1,156 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: ai
+  name: llama-small-cache
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: rook-ceph-delete
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llama-small-models-preset
+  namespace: ai
+data:
+  preset.ini: |
+    [small]
+    ;hf = ggml-org/gemma-4-E4B-it-GGUF:Q4_0
+    hf = ggml-org/gemma-4-E4B-it-GGUF:Q8_0
+    ctx-size = 16384
+    load-on-startup = true
+
+    [embed]
+    hf = ggml-org/embeddinggemma-2-GGUF:q8_0
+    embeddings = true
+    load-on-startup = true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-small-deployment
+  namespace: ai
+  labels:
+    app: llama
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: llama
+  template:
+    metadata:
+      labels:
+        app: llama
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: llama
+          image: ghcr.io/ggml-org/llama.cpp:full-cuda13
+          args:
+            - --server
+            - --host
+            - "::"
+            - --models-max
+            - "4"
+            - --models-autoload
+            - --models-preset
+            - /preset/preset.ini
+          env:
+            - name: LLAMA_CACHE
+              value: /models
+          securityContext:
+            capabilities:
+              drop: [ "ALL" ]
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+            readOnlyRootFilesystem: true
+            privileged: false
+            runAsUser: 1000
+            runAsGroup: 1000
+          ports:
+            - name: api
+              containerPort: 9931
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: api
+              scheme: HTTP
+            periodSeconds: 10
+            failureThreshold: 720
+          livenessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: api
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            successThreshold: 1
+            timeoutSeconds: 5
+          readinessProbe:
+            failureThreshold: 6
+            httpGet:
+              path: /health
+              port: api
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            successThreshold: 1
+            timeoutSeconds: 3
+          resources:
+            limits:
+              cpu: "4"
+              memory: 12Gi
+            requests:
+              cpu: "2"
+              memory: 8Gi
+            claims:
+              - name: gpu
+          volumeMounts:
+            - name: llama-small-cache
+              mountPath: /models
+            - name: models-preset
+              mountPath: /preset/preset.ini
+              subPath: preset.ini
+              readOnly: true
+      runtimeClassName: nvidia
+      volumes:
+        - name: llama-small-cache
+          persistentVolumeClaim:
+            claimName: llama-small-cache
+        - name: models-preset
+          configMap:
+            name: llama-small-models-preset
+            defaultMode: 444
+            items:
+              - key: preset.ini
+                path: preset.ini
+      resourceClaims:
+        - name: gpu
+          resourceClaimTemplateName: small-gpu-8gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-small-api
+  namespace: ai
+spec:
+  ports:
+    - protocol: TCP
+      port: 9931
+      targetPort: api
+  selector:
+    app: llama
+  type: ClusterIP
