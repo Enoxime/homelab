@@ -5,7 +5,7 @@ metadata:
   name: newt
   namespace: immich
 spec:
-  interval: 30m
+  interval: 600m
   chart:
     spec:
       chart: newt
