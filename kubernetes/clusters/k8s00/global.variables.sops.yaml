@@ -24,6 +24,7 @@ stringData:
   bgpIpv6Cidr: ENC[AES256_GCM,data:RokGSDL0gkUQSbfHGHv/Z/4=,iv:4+UDvj5Y2SmprW6Sb2lpbdYbI/tf2Ugix/PkzRuajwU=,tag:2NfNjvHUyuNf3Uak9fEprw==,type:str]
   k8s00PtrIpv6: ENC[AES256_GCM,data:njb5RH1G8DNwW3h/O1k8kAWJ66PFb+iNKAxAVZhLJR8ScaLRay4ESA==,iv:DZhf+ed+Ic9QsORJG1szRy4YGVrVTZwekGNANqy+LAM=,tag:aDHl6x+oZi9keLIhfshXNQ==,type:str]
   pangolinIpv6: ENC[AES256_GCM,data:4p/GgrphRTqAyf451LOGV0uPnlCAp8D5A8Gda0zzAtD4qg==,iv:QNuw33CVUqZL+mMinAqU9zcO2lDbOL9GfN1XUDHuDwA=,tag:i/uezufV9hLB5LgAi4B6jw==,type:str]
+  personalEmail: ENC[AES256_GCM,data:zaisi1pdbosJNEmevmmjw3Jma+IK6uE=,iv:pmTARX9SFZ60xIkcLKd4RR+uPiqtG5+6+b34UlgbLRY=,tag:tLvZd469IMg1/a+SYIaYkg==,type:str]
 sops:
   age:
     - enc: |
@@ -36,6 +37,6 @@ sops:
         -----END AGE ENCRYPTED FILE-----
       recipient: age195m7v6w6lce8knleuc9juqwklj56vjflng64q60eh90yrfpsfyjs222pls
   encrypted_regex: ^(data|stringData)$
-  lastmodified: "2026-12-17T23:57:30Z"
-  mac: ENC[AES256_GCM,data:aRsVR23QdaR7JuwipTsi36bf0xWCqUkg7PhmD7ARcpzyEfWUq156eJwxcGjN7J14gleAH1N8lUGNDOnzC1Me5dHa9r7+mmTdnrJYFg5HlnwXKrfrUum7h5LDk6YcjxLnDhY71PKpvimZ9co2szDe6y2Ez4Zua3TngdQj7ZvXLQs=,iv:gFhSoyk717hMkS/1EBZN0M3vxKZoDunu5tAQMLGwQRE=,tag:jDfYaErt2RUkXMVgelkspA==,type:str]
+  lastmodified: "2026-12-27T17:21:33Z"
+  mac: ENC[AES256_GCM,data:D7S2fKccRsFPoVzbJ6P4VrJPMPPTYvH01u97BzPXdQe4AukudQMapMSYl6v1zf1Xa08JBmlf8u337cIp9UasGdAJjSJQ3QtQejHcKoMNOCVeQhWTvh+4CcorcQqgL4JXOvGf5ajx8UJT28ovlFAcvh6sq993xmzOd2GpsjzSp2E=,iv:LJ7z/82QtOlhEi5894vaQb2EZ8SRDEbm21q6Xze20YY=,tag:gqWbP8gNCvvupvKT2xGpvg==,type:str]
   version: 3.13.3
