@@ -245,11 +245,7 @@ storage:
           Address={{ k8s00_ipv6_network }}5/128
           Address={{ k8s00_ipv6_network }}10/128
           Address={{ k8s00_ipv6_network }}53/128
-          Address={{ k8s00_ipv4_network }}5/24
-          Address={{ k8s00_ipv4_network }}10/24
-          Address={{ k8s00_ipv4_network }}53/24
           DNS={{ k8s00_ipv6_network }}1
-          DNS={{ k8s00_ipv4_network }}1
           Domains=k8s00.{{ home_domain }}
           DHCP=ipv6
           IPv6AcceptRA=yes
@@ -261,10 +257,6 @@ storage:
           [Route]
           Gateway={{ k8s00_ipv6_network }}1
           Destination={{ k8s00_ipv6_network }}/64
-
-          [Route]
-          Gateway={{ k8s00_ipv4_network }}1
-          Destination={{ k8s00_ipv4_network }}0/24
       mode: 0644
       user:
         name: root
