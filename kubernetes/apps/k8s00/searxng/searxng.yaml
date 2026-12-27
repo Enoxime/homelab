@@ -33,6 +33,21 @@ spec:
       seccompProfile:
         type: RuntimeDefault
 
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: homelab-k8s00-wildcard
+          sectionName: https
+          namespace: gateway
+      hostnames:
+        - "search.service.${k8s00Domain}"
+      # List of rules and filters applied.
+      rules:
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /
+
     settings:
       server:
         bind_address: "[::]"
