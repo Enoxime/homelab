@@ -166,5 +166,4 @@ kubectl rook-ceph ceph status
 
 ## Cluster specific information
 
-- [bootstrap00](./kubernetes/bootstrap00/README.md)
 - [k8s00](./kubernetes/k8s00/README.md)
