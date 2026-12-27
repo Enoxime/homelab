@@ -273,7 +273,7 @@ spec:
             safesearch: false
             brave_category: images
           - name: duckduckgo.images
-            engine: duckduckgo
+            engine: duckduckgo_extra
             shortcut: ddgi
             categories:
               - images
@@ -363,7 +363,7 @@ spec:
             safesearch: false
             brave_category: videos
           - name: duckduckgo.videos
-            engine: duckduckgo
+            engine: duckduckgo_extra
             shortcut: ddgv
             categories:
               - videos
@@ -435,7 +435,7 @@ spec:
             safesearch: false
             brave_category: news
           - name: duckduckgo.news
-            engine: duckduckgo
+            engine: duckduckgo_extra
             shortcut: ddgnews
             categories:
               - news
