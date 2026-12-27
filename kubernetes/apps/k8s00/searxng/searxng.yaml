@@ -9,7 +9,7 @@ spec:
   chart:
     spec:
       chart: searxng
-      version: ">= 0.1.1 < 0.2"
+      version: ">= 0.1.2 < 0.2"
       sourceRef:
         kind: HelmRepository
         name: homelab
@@ -49,6 +49,8 @@ spec:
                 value: /
 
     settings:
+      general:
+        contact_url: "mailto:${personalEmail}"
       server:
         bind_address: "[::]"
       openMetrics:
