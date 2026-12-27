@@ -22,7 +22,7 @@ spec:
   sourceRef:
     kind: GitRepository
     name: cnpg-image-catalogs
-  path: ./image-catalogs
+  path: ./image-catalogs-extensions
   prune: true
   wait: true
 ---
