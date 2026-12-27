@@ -1,5 +1,5 @@
 kubernetesVersion: 1.36.8
-talosVersion: 1.14.7
+talosVersion: 1.14.9
 clusterEndpoint: ENC[AES256_GCM,data:CUJcLIP7tEeZDmFWSUpcq3f0i2gF3PWieqIPLqrHPK7KNHo4wf4udg==,iv:9Qgf4/D1qe8qYUcL5wP8JstYqMdJi30UFalHOx+bxQU=,tag:TaFCsP8q4xmUDUM+J7Eglw==,type:str]
 clusterName: k8s00
 schematicId: '@schematic.yaml'
@@ -80,6 +80,6 @@ sops:
         -----END AGE ENCRYPTED FILE-----
       recipient: age195m7v6w6lce8knleuc9juqwklj56vjflng64q60eh90yrfpsfyjs222pls
   encrypted_regex: ^(data|clusterEndpoint|ip)$
-  lastmodified: "2026-12-09T18:12:22Z"
-  mac: ENC[AES256_GCM,data:sw5iTTOxymwyq3dVoV1i1TGjkQdDRh0x0oSkedneiVmhchkivq5u5ZCM0RWyXSodPkDD5T01rF3yvzWJ8k9u8lEPYWUFxUVYi3UcC+kLz/aMOEPPz9ih0ca0WUZxBGzS/rWlX8cbESbNtWNYr/dsdJx8qKQsLIrz4rgUAwQODuU=,iv:+uqdhqWomKFP+CXhXrEwe32clSWVfkZ+CwM/lh5uSmY=,tag:uDVE2sfu0DaEtbL2JP1l2Q==,type:str]
+  lastmodified: "2026-12-26T23:48:57Z"
+  mac: ENC[AES256_GCM,data:5Y1TceFWUwlyr5JGDh9nefhJeqMdjeGxVomyOWVV1e37bV4bg2AKI2VhZjPyHTzHPZ9gZDTykUCNI/gYQKT6erJqt/NDlqKm8TcsniC0bF/BlFOICuWldk0zk6J8ZmvkDTIZSCU1iEglz3FKPwpa109lsoTuLqN9AWfX6dgLfCE=,iv:wR9fZ077pElbqRtjmoeck0R0aEw2QSbg8gIf4BuJsk8=,tag:36dvwev+jSVVzciMU936TA==,type:str]
   version: 3.13.3
