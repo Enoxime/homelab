@@ -68,7 +68,11 @@ data:
     for el in "${!__dict[@]}"; do
       if [ ! -f "${__sd_path}/${el}" ]; then
         echo "Downloading model ${el} from ${__dict[$el]}"
-        curl -L "${__dict[$el]}" -o "${el}"
+        if ! curl --fail --location "${__dict[$el]}" -o "${el}.part"; then
+          rm -f -- "${el}.part"
+          exit 1
+        fi
+        mv -- "${el}.part" "${el}" || exit 1
       fi
     done
 
