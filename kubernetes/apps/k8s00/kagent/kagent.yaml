@@ -50,6 +50,8 @@ spec:
       enabled: false
     observability-agent:
       enabled: false
+    grafana-mcp:
+      enabled: false
     argo-rollouts-agent:
       enabled: false
     helm-agent:
