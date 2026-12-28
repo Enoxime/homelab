@@ -1,0 +1,15 @@
+---
+# Registers the in-cluster read-only Kubernetes MCP server with kagent.
+# kagent's controller will discover tools from this RemoteMCPServer and
+# make them available to Agents that reference it.
+apiVersion: kagent.dev/v1alpha2
+kind: RemoteMCPServer
+metadata:
+  name: kubernetes-readonly
+  namespace: kagent
+spec:
+  description: Read-only Kubernetes MCP server (get/list/watch only) for cluster inspection.
+  url: http://kubernetes-mcp-readonly.kagent.svc.cluster.local:8080/mcp
+  protocol: STREAMABLE_HTTP
+  timeout: 30s
+  terminateOnClose: true

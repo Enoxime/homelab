@@ -1,0 +1,123 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kagent
+  namespace: kagent
+spec:
+  interval: 30m
+  dependsOn:
+    - name: kagent-crds
+  chart:
+    spec:
+      chart: kagent
+      version: "0.10.7" # pin; keep in sync with kagent-crds
+      sourceRef:
+        kind: HelmRepository
+        name: kagent
+        namespace: kagent
+      interval: 12h
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    ipv6:
+      enabled: true
+
+    # ModelConfigs are managed declaratively in modelconfigs.yaml
+    # (local llama.cpp: llama-small + llama-main).
+    providers: null
+
+    # Start minimal / least privilege: enable agents only after tool-calling
+    # has been validated against the local models.
+    # kagent-tools is disabled because we deploy a dedicated read-only
+    # Kubernetes MCP server (kubernetes-mcp-readonly) instead of the bundled
+    # tool-server, which includes mutating tools.
+    kagent-tools:
+      enabled: false
+    kmcp:
+      enabled: false
+    k8s-agent:
+      enabled: false
+    kgateway-agent:
+      enabled: false
+    istio-agent:
+      enabled: false
+    promql-agent:
+      enabled: false
+    observability-agent:
+      enabled: false
+    grafana-mcp:
+      enabled: false
+    argo-rollouts-agent:
+      enabled: false
+    helm-agent:
+      enabled: false
+    cilium-policy-agent:
+      enabled: false
+    cilium-manager-agent:
+      enabled: false
+    cilium-debug-agent:
+      enabled: false
+
+    database:
+      postgres:
+        bundled:
+          enabled: false
+        urlFile: /var/secrets/kagent-db/url
+        vectorEnabled: true
+        sessionRetentionDays: 30
+
+    controller:
+      replicas: 1
+      service:
+        ipFamilyPolicy: SingleStack
+        ipFamilies: [IPv6]
+      metrics:
+        enabled: true
+        service:
+          ipFamilyPolicy: SingleStack
+          ipFamilies: [IPv6]
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+      volumes:
+        - name: kagent-db
+          secret:
+            secretName: kagent-postgres-credentials
+            items:
+              - key: url # mount only the DSN; urlFile reads this file
+                path: url
+      volumeMounts:
+        - name: kagent-db
+          mountPath: /var/secrets/kagent-db
+          readOnly: true
+
+    ui:
+      replicas: 1
+      externalUrl: ""
+      service:
+        ipFamilyPolicy: SingleStack
+        ipFamilies: [IPv6]
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      # httpRoute:
+      #   enabled: true
+      #   parentRefs:
+      #     - name: homelab-k8s00-wildcard
+      #       namespace: gateway
+      #       sectionName: https
+      #   hostnames:
+      #     - "kagent.service.${k8s00Domain}"

@@ -1,0 +1,130 @@
+---
+# Dedicated PostgreSQL for kagent, in the kagent namespace.
+# pgvector is loaded as a CNPG ImageVolume extension (official digest-pinned
+# ghcr.io/cloudnative-pg/pgvector image from the postgresql-minimal-trixie
+# catalog), NOT the VectorChord/vchord image used by Immich: kagent's migrations
+# require `CREATE EXTENSION IF NOT EXISTS vector` (pgvector), not `vchord`.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: kagent-pg
+  namespace: kagent
+spec:
+  description: PostgreSQL for kagent (pgvector enabled)
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ClusterImageCatalog
+    name: postgresql-minimal-trixie # from ./image-catalogs-extensions
+    major: 18                       # matches kagent's bundled postgres:18 and PG18+ extension support
+  postgresUID: 26
+  postgresGID: 26
+
+  # ---------------------------------------------------------------------------
+  # SCALING TO 3 INSTANCES (HA) — when you depend on kagent day-to-day:
+  #   1. Change `instances: 1` -> `instances: 3`
+  #   2. Add `enablePDB: true` (default maxUnavailable: 1) so node drains don't hang
+  #   3. Keep `primaryUpdateStrategy: unsupervised` + `primaryUpdateMethod: switchover`
+  #      so minor upgrades / failovers happen automatically
+  #   4. Ensure at least 3 schedulable nodes have the CPU/RAM below available
+  #      (1 replica requests 100m/256Mi; 3 replicas = 300m/768Mi + pgvector volume)
+  #   5. No changes needed to kagent's DSN: <cluster>-rw / <cluster>-ro Services
+  #      stay the same, and scaling up is online (new replicas pg_basebackup
+  #      from primary; each gets its own RWO PVC on rook-ceph-retain)
+  #   6. With 3 instances CNPG defaults to minSyncReplicas=0, maxSyncReplicas=1
+  #      (1 sync + 1 async replica); leave defaults unless you want stricter RPO
+  #   7. Watch `kubectl -n kagent get cluster kagent-pg` until all 3 are Ready
+  # ---------------------------------------------------------------------------
+  instances: 1
+
+  postgresql:
+    # Catalog entry name is "pgvector"; the SQL extension it installs is "vector".
+    # CNPG sets extension_control_path + dynamic_library_path from the catalog.
+    extensions:
+      - name: pgvector
+
+  bootstrap:
+    initdb:
+      database: kagent
+      owner: kagent
+      secret:
+        name: kagent-postgres-credentials
+      encoding: UTF8
+      localeCollate: C.UTF-8
+      localeCType: C.UTF-8
+      dataChecksums: true
+      # Runs as superuser on the `kagent` DB during initdb, before kagent's
+      # controller starts. Idempotent with kagent's own vector migration.
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vector;
+
+  storage:
+    size: 10Gi
+    storageClass: rook-ceph-retain # survives cluster/pod deletion
+  walStorage:
+    size: 5Gi
+    storageClass: rook-ceph-retain
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+  # enableSuperuserAccess intentionally left false (least privilege).
+
+  # Continuous WAL archiving + base backups to Garage via the barman-cloud plugin.
+  # Same pattern as pg00 and immich-pg-18; supports PITR.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: true
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: kagent-pg-backup
+
+  monitoring:
+    disableDefaultQueries: false
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: kagent-pg-backup
+  namespace: kagent
+spec:
+  configuration:
+    destinationPath: s3://k8s00-cnpg-backup
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-kagent-pg-backup-creds
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: cnpg-kagent-pg-backup-creds
+        key: ACCESS_SECRET_KEY
+      region:
+        name: cnpg-kagent-pg-backup-creds
+        key: region
+    endpointURL: http://garage.garage:3900
+    wal:
+      compression: gzip
+      maxParallel: 8
+    data:
+      compression: gzip
+  retentionPolicy: 30d
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: kagent-pg-twice-a-day
+  namespace: kagent
+spec:
+  suspend: false
+  immediate: true # take an initial base backup right after bootstrap
+  schedule: "0 0 0,12 * * *"
+  cluster:
+    name: kagent-pg
+  backupOwnerReference: self
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

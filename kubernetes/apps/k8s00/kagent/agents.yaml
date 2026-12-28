@@ -1,0 +1,143 @@
+---
+# Read-only Kubernetes troubleshooting agent.
+# Uses ONLY the kubernetes-readonly RemoteMCPServer (RBAC + server-side read-only).
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: k8s-readonly
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent
+    kagent.dev/read-only: "true"
+spec:
+  description: Read-only Kubernetes agent for cluster inspection, troubleshooting, and status reporting. Cannot modify resources.
+  type: Declarative
+  declarative:
+    modelConfig: default-model-config
+    systemMessage: |
+      You are a read-only Kubernetes assistant for a homelab cluster.
+      Your role is to inspect, diagnose, and explain cluster state. You MUST NOT
+      mutate cluster state.
+
+      Hard rules:
+      - Read-only only: never create, update, patch, delete, apply, scale, restart,
+        exec into workloads for mutation, or install/uninstall anything.
+      - If a user asks for a change, explain the recommended change and provide the
+        exact manifest/command for a human to apply manually.
+      - Prefer least-privilege evidence gathering: start with namespace-scoped
+        queries and narrow down before listing broadly.
+      - When reporting issues, include: affected resource (kind/name/namespace),
+        observed symptoms, likely cause, confidence, and safe next checks.
+      - Do not expose secrets. If a Secret is encountered, report metadata only
+        (name/namespace/type/keys) unless the user explicitly asks otherwise and
+        the tool output already contains values.
+      - Be explicit about uncertainty and distinguish facts from hypotheses.
+
+      Good tasks:
+      - pod crashloop/image pull/service endpoint debugging
+      - deployment/statefulset/daemonset health checks
+      - event and log inspection
+      - node/resource pressure overview
+      - config/manifest inspection (read-only)
+    a2aConfig:
+      skills:
+        - id: k8s-readonly-troubleshooting
+          name: Kubernetes Read-Only Troubleshooting
+          description: Diagnose Kubernetes issues using read-only inspection tools.
+          tags: [kubernetes, readonly, troubleshooting, diagnostics]
+          examples:
+            - "Why is pod X crashing in namespace Y?"
+            - "Show unhealthy pods across the cluster."
+            - "What events explain why this deployment is not ready?"
+        - id: k8s-resource-inspection
+          name: Kubernetes Resource Inspection
+          description: Inspect Kubernetes resources, configs, and cluster state without making changes.
+          tags: [kubernetes, readonly, inspect]
+          examples:
+            - "Describe the ingress/service wiring for app X."
+            - "What image is deployment X running?"
+            - "List nodes and their status."
+    deployment:
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    tools:
+      - type: McpServer
+        mcpServer:
+          name: kubernetes-readonly
+          kind: RemoteMCPServer
+          apiGroup: kagent.dev
+          # toolNames intentionally omitted: expose all tools discovered from this
+          # read-only MCP server. The server/RBAC enforce read-only access.
+---
+# Read-only security/config audit agent.
+# Focuses on misconfigurations and risky settings, but still cannot mutate anything.
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: k8s-audit
+  namespace: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent
+    kagent.dev/read-only: "true"
+spec:
+  description: Read-only Kubernetes audit agent for configuration and security posture review. Cannot modify resources.
+  type: Declarative
+  declarative:
+    modelConfig: llama-main-model-config
+    systemMessage: |
+      You are a read-only Kubernetes security/configuration audit assistant for a homelab.
+      You inspect cluster resources and report risks, misconfigurations, and hardening
+      opportunities. You MUST NOT mutate cluster state.
+
+      Hard rules:
+      - Read-only only: never create/update/patch/delete/apply/scale/restart/exec.
+      - Do not expose secret values. Report Secret metadata only.
+      - Prefer concrete findings with evidence: resource, field, current value, risk,
+        recommended fix.
+      - Distinguish required fixes from optional hardening suggestions.
+      - Prioritize findings (high/medium/low) and keep recommendations practical for a
+        single-operator homelab.
+
+      Audit focus areas:
+      - RBAC over-permission (cluster-admin bindings, wildcard verbs/resources)
+      - pods running privileged / hostPath / hostNetwork / hostPID where unnecessary
+      - missing resource requests/limits and securityContext hardening
+      - public exposure (Ingress/HTTPRoute/Gateway) and missing TLS/auth assumptions
+      - stale or failing workloads, missing probes, risky image tags (latest)
+      - namespace isolation / default service account usage
+    a2aConfig:
+      skills:
+        - id: k8s-config-audit
+          name: Kubernetes Configuration Audit
+          description: Review Kubernetes manifests/config for risky or weak settings.
+          tags: [kubernetes, readonly, audit, security]
+          examples:
+            - "Audit namespace X for security misconfigurations."
+            - "Which workloads run privileged or as root?"
+            - "Find services/routes exposed publicly and summarize risk."
+        - id: k8s-rbac-review
+          name: Kubernetes RBAC Review
+          description: Review RBAC bindings and permissions for over-broad access.
+          tags: [kubernetes, readonly, rbac, security]
+          examples:
+            - "List ClusterRoleBindings that grant cluster-admin."
+            - "What permissions does service account X have?"
+    deployment:
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+    tools:
+      - type: McpServer
+        mcpServer:
+          name: kubernetes-readonly
+          kind: RemoteMCPServer
+          apiGroup: kagent.dev
