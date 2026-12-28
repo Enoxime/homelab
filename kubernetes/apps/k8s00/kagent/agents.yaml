@@ -88,7 +88,7 @@ spec:
   description: Read-only Kubernetes audit agent for configuration and security posture review. Cannot modify resources.
   type: Declarative
   declarative:
-    modelConfig: llama-main-model-config
+    modelConfig: default-model-config
     systemMessage: |
       You are a read-only Kubernetes security/configuration audit assistant for a homelab.
       You inspect cluster resources and report risks, misconfigurations, and hardening
