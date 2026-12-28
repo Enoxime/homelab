@@ -142,6 +142,10 @@ spec:
             - name: http
               containerPort: 7860
               protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
           securityContext:
             capabilities:
               drop: [ "ALL" ]
