@@ -1,0 +1,31 @@
+FROM python:3.13
+
+ARG repo_version=2.34
+
+RUN apt-get -yq update \
+  && apt-get -yq install --no-install-recommends ffmpeg \
+  && pip install uv \
+  && useradd nonroot \
+  && mkdir /app && chown -R nonroot:nonroot /app
+
+USER nonroot
+
+ENV UV_CACHE_DIR=/app/.cache/uv VIRTUAL_ENV=/app/sd-webui-forge-neo/.venv
+WORKDIR /app
+
+RUN mkdir -p /app/.cache /app/sd-webui-forge-neo/models /app/sd-webui-forge-neo/output
+
+ADD --chown=nonroot:nonroot https://github.com/Haoming02/sd-webui-forge-classic.git#$repo_version /app/sd-webui-forge-neo
+
+RUN uv venv /app/sd-webui-forge-neo/.venv --python 3.13 --seed \
+  && uv pip install \
+    --link-mode symlink \
+    --torch-backend cu132 \
+    --requirement /app/sd-webui-forge-neo/requirements.txt
+
+VOLUME [ "/app/sd-webui-forge-neo/models", "/app/sd-webui-forge-neo/output" ]
+
+EXPOSE 7860
+
+ENTRYPOINT [ "/app/sd-webui-forge-neo/.venv/bin/python", "/app/sd-webui-forge-neo/launch.py" ]
+CMD [ "--listen", "--api" ]

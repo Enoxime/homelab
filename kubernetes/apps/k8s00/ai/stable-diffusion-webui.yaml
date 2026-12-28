@@ -1,0 +1,225 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  namespace: ai
+  name: models
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 150Gi
+  storageClassName: rook-ceph-delete
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: models-manager
+  namespace: ai
+data:
+  sd-mm.sh: |
+    #!/usr/bin/env bash
+
+    # Array of models url to download
+    # CyberRealisticPony  (7GB + 14GB)
+    # https://civitai.com/models/443821?modelVersionId=2884631
+    # CyberRealisticXL (7GB + 14GB)
+    # https://civitai.com/models/312530?modelVersionId=2840768
+    # GonzaLomo XL/Flux/Pony (18GB)
+    # https://civitai.com/models/1513492?modelVersionId=2750059
+    __arr=(
+      "https://huggingface.co/cyberdelia/CyberRealisticPony/resolve/main/CyberRealisticPony_V18.0_F16.safetensors"
+      "https://huggingface.co/cyberdelia/CyberRealisticPony/resolve/main/CyberRealisticPony_V18.0_FP32.safetensors"
+      "https://huggingface.co/cyberdelia/CyberRealisticXL/resolve/main/CyberRealisticXLPlay_V10.0_FP16.safetensors"
+      "https://huggingface.co/cyberdelia/CyberRealisticXL/resolve/main/CyberRealisticXLPlay_V10.0_FP32.safetensors"
+      "https://huggingface.co/gbrx/GonzaLomo/resolve/main/gonzalomoXLFluxPony_v30FluxDAIO.safetensors"
+    )
+
+    declare -A __dict
+    declare __sd_path=/app/sd-webui-forge-neo/models/Stable-diffusion
+
+    mkdir -p "$${__sd_path}"
+
+    # Create an dict with the filename as key and url as value
+    for url in "$${__arr[@]}"; do
+      __dict[$(basename $url)]="$url"
+    done
+
+    # Clear the models folder of models not in the array
+    for file in $(find "$${__sd_path}" -type f -exec basename {} \;); do
+      let __exists=1
+
+      for el in "$${!__dict[@]}"; do
+        if [ "$${file}" = "$${el}" ]; then
+          __exists=0
+        fi
+      done
+
+      if [ $__exists -eq 1 ]; then
+        rm "$${__sd_path}/$${file}"
+      fi
+    done
+
+    pushd "$${__sd_path}"
+
+    # Download models that are not already downloaded
+    for el in "$${!__dict[@]}"; do
+      if [ ! -f "$${__sd_path}/$${el}" ]; then
+        echo "Downloading model $${el} from $${__dict[$el]}"
+        if ! curl --fail --location "$${__dict[$el]}" -o "$${el}.part"; then
+          rm -f -- "$${el}.part"
+          exit 1
+        fi
+        mv -- "$${el}.part" "$${el}" || exit 1
+      fi
+    done
+
+    popd
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sdw-deployment
+  namespace: ai
+  labels:
+    app: sdw
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sdw
+  template:
+    metadata:
+      labels:
+        app: sdw
+    spec:
+      securityContext:
+        fsGroup: 1000
+      initContainers:
+        - name: models-manager
+          image: docker.io/alpine/k8s:1.36.8
+          command:
+            - /models-manager/sd-mm.sh
+          securityContext:
+            capabilities:
+              drop: [ "ALL" ]
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+            readOnlyRootFilesystem: true
+            privileged: false
+            runAsUser: 1000
+            runAsGroup: 1000
+          volumeMounts:
+            - name: models-manager
+              mountPath: /models-manager/sd-mm.sh
+              subPath: sd-mm.sh
+              readOnly: true
+            - name: models
+              mountPath: /app/sd-webui-forge-neo/models
+      containers:
+        - name: sdw
+          image: zot.service.${k8s00Domain}/homelab/sd-forge:2.34.1
+          env:
+            - name: PIP_CACHE_DIR
+              value: /app/.cache/pip
+            - name: XDG_CACHE_HOME
+              value: /app/.cache/pip
+          args:
+            - --server-name
+            - "[::]"
+            - --api
+            - --cuda-malloc
+            - --cuda-stream
+            - --pin-shared-memory
+          ports:
+            - name: http
+              containerPort: 7860
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+          securityContext:
+            capabilities:
+              drop: [ "ALL" ]
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+            readOnlyRootFilesystem: false
+            privileged: false
+            runAsUser: 1000
+            runAsGroup: 1000
+          volumeMounts:
+            - name: models
+              mountPath: /app/sd-webui-forge-neo/models
+            - name: cache
+              mountPath: /app/.cache/pip
+            - name: output
+              mountPath: /app/sd-webui-forge-neo/output
+          resources:
+            limits:
+              cpu: "4"
+              memory: 12Gi
+            requests:
+              cpu: "2"
+              memory: 8Gi
+            claims:
+              - name: shared-gpu
+      runtimeClassName: nvidia
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models
+        - name: models-manager
+          configMap:
+            name: models-manager
+            defaultMode: 444
+            items:
+              - key: sd-mm.sh
+                path: sd-mm.sh
+        - name: output
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+      resourceClaims:
+        - name: shared-gpu
+          resourceClaimTemplateName: small-gpu-5gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sdw-http
+  namespace: ai
+spec:
+  ports:
+    - protocol: TCP
+      port: 7860
+      targetPort: http
+  selector:
+    app: sdw
+  type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ai-sdw
+  namespace: ai
+spec:
+  parentRefs:
+    - name: homelab-k8s00-wildcard
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - "sdw.service.${k8s00Domain}"
+  rules:
+    - backendRefs:
+        - name: sdw-http
+          port: 7860
