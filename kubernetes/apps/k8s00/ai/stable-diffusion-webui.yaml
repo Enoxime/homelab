@@ -121,7 +121,7 @@ spec:
               mountPath: /app/sd-webui-forge-neo/models
       containers:
         - name: sdw
-          image: zot.service.k8s00.home.enox.im/homelab/sd-forge:2.34.1
+          image: zot.service.${k8s00Domain}/homelab/sd-forge:2.34.1
           env:
             - name: PIP_CACHE_DIR
               value: /app/.cache/pip
