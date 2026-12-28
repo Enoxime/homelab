@@ -111,11 +111,11 @@ spec:
         limits:
           cpu: 500m
           memory: 512Mi
-      httpRoute:
-        enabled: true
-        parentRefs:
-          - name: homelab-k8s00-wildcard
-            namespace: gateway
-            sectionName: https
-        hostnames:
-          - "kagent.service.${k8s00Domain}"
+      # httpRoute:
+      #   enabled: true
+      #   parentRefs:
+      #     - name: homelab-k8s00-wildcard
+      #       namespace: gateway
+      #       sectionName: https
+      #   hostnames:
+      #     - "kagent.service.${k8s00Domain}"
