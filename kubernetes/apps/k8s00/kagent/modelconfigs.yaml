@@ -1,0 +1,42 @@
+---
+# Local llama.cpp servers are OpenAI-compatible (/v1), so we use provider: OpenAI
+# with apiKeySecret pointing at a dummy key (llama.cpp has no auth).
+# Confirm exact model IDs via `curl -s http://<svc>:9931/v1/models` in namespace ai.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: default-model-config
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: small
+  apiKeySecret: kagent-llm-provider
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://llama-small-api.ai.svc.cluster.local:9931/v1
+---
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: llama-small-model-config
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: small
+  apiKeySecret: kagent-llm-provider
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://llama-small-api.ai.svc.cluster.local:9931/v1
+---
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: llama-main-model-config
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: qwen3.8-27b
+  apiKeySecret: kagent-llm-provider
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://llama-main-api.ai.svc.cluster.local:9931/v1
