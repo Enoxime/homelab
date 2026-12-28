@@ -33,3 +33,22 @@ spec:
             capacity:
               requests:
                 memory: 8Gi
+---
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: small-gpu-5gi
+  namespace: ai
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly:
+            deviceClassName: gpu.nvidia.com
+            selectors:
+              - cel:
+                  expression: "device.attributes['gpu.nvidia.com'].uuid == 'GPU-bab7e689-e4d1-061d-bd9b-9b3784326653'"
+            capacity:
+              requests:
+                memory: 5Gi
