@@ -40,39 +40,39 @@ data:
     declare -A __dict
     declare __sd_path=/app/sd-webui-forge-neo/models/Stable-diffusion
 
-    mkdir -p "${__sd_path}"
+    mkdir -p "$${__sd_path}"
 
     # Create an dict with the filename as key and url as value
-    for url in "${__arr[@]}"; do
+    for url in "$${__arr[@]}"; do
       __dict[$(basename $url)]="$url"
     done
 
     # Clear the models folder of models not in the array
-    for file in $(find "${__sd_path}" -type f -exec basename {} \;); do
+    for file in $(find "$${__sd_path}" -type f -exec basename {} \;); do
       let __exists=1
 
-      for el in "${!__dict[@]}"; do
-        if [ "${file}" = "${el}" ]; then
+      for el in "$${!__dict[@]}"; do
+        if [ "$${file}" = "$${el}" ]; then
           __exists=0
         fi
       done
 
       if [ $__exists -eq 1 ]; then
-        rm "${__sd_path}/${file}"
+        rm "$${__sd_path}/$${file}"
       fi
     done
 
-    pushd "${__sd_path}"
+    pushd "$${__sd_path}"
 
     # Download models that are not already downloaded
-    for el in "${!__dict[@]}"; do
-      if [ ! -f "${__sd_path}/${el}" ]; then
-        echo "Downloading model ${el} from ${__dict[$el]}"
-        if ! curl --fail --location "${__dict[$el]}" -o "${el}.part"; then
-          rm -f -- "${el}.part"
+    for el in "$${!__dict[@]}"; do
+      if [ ! -f "$${__sd_path}/$${el}" ]; then
+        echo "Downloading model $${el} from $${__dict[$el]}"
+        if ! curl --fail --location "$${__dict[$el]}" -o "$${el}.part"; then
+          rm -f -- "$${el}.part"
           exit 1
         fi
-        mv -- "${el}.part" "${el}" || exit 1
+        mv -- "$${el}.part" "$${el}" || exit 1
       fi
     done
 
